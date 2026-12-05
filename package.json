@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "react": "^19.3.1",
+    "router": "^2.3.0"
+  }
+}
