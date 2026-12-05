@@ -1,121 +1,345 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { useEffect, useMemo, useState } from 'react'
 import './App.css'
 
-function App() {
-  const [count, setCount] = useState(0)
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001'
+
+async function api(path, options = {}) {
+  const response = await fetch(`${API_URL}${path}`, {
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    ...options,
+  })
+  if (response.status === 204) return null
+  const body = await response.json().catch(() => null)
+  if (!response.ok) {
+    const error = new Error(body?.error?.message || 'Request failed')
+    error.fields = body?.error?.fields || {}
+    error.status = response.status
+    throw error
+  }
+  return body
+}
+
+const priorityLabels = { low: 'Low', medium: 'Medium', high: 'High' }
+const statusLabels = { open: 'Open', pending: 'Pending', resolved: 'Resolved', closed: 'Closed' }
+
+function Icon({ name, size = 18 }) {
+  const paths = {
+    ticket: <><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a3 3 0 0 0 0 6v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a3 3 0 0 0 0-6Z"/><path d="M13 5v2M13 11v2M13 17v1"/></>,
+    plus: <><path d="M12 5v14M5 12h14"/></>,
+    search: <><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></>,
+    logout: <><path d="M10 17l5-5-5-5M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></>,
+    user: <><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></>,
+    inbox: <><path d="M4 4h16l2 10v4H2v-4Z"/><path d="M2 14h5l2 3h6l2-3h5"/></>,
+    chevron: <path d="m9 18 6-6-6-6"/>,
+    close: <><path d="M6 6l12 12M18 6 6 18"/></>,
+  }
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
+}
+
+function Field({ label, error, ...props }) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <input {...props} aria-invalid={Boolean(error)} />
+      {error && <small className="field-error">{error}</small>}
+    </label>
+  )
+}
+
+function AuthScreen({ mode, setMode, onAuth }) {
+  const [values, setValues] = useState({ name: '', email: '', password: '' })
+  const [errors, setErrors] = useState({})
+  const [toast, setToast] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function submit(event) {
+    event.preventEvent?.()
+    event.preventDefault()
+    setBusy(true)
+    setErrors({})
+    setToast('')
+    try {
+      const body = mode === 'register'
+        ? await api('/api/auth/register', { method: 'POST', body: JSON.stringify(values) })
+        : await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: values.email, password: values.password }) })
+      onAuth(body.user)
+    } catch (error) {
+      setErrors(error.fields)
+      setToast(error.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <main className="auth-page">
+      <section className="auth-brand">
+        <div className="brand-mark"><Icon name="ticket" size={24} /></div>
+        <h1>Support desk</h1>
+        <p>Fast answers, clear ownership, and every request in one place.</p>
+        <div className="brand-lines"><span /><span /><span /></div>
+      </section>
+      <section className="auth-card-wrap">
+        <form className="auth-card" onSubmit={submit}>
+          <div className="auth-heading">
+            <span className="eyebrow">{mode === 'login' ? 'Welcome back' : 'Create account'}</span>
+            <h2>{mode === 'login' ? 'Sign in to your desk' : 'Join the support desk'}</h2>
+          </div>
+          {toast && <div className="toast error" role="alert">{toast}</div>}
+          {mode === 'register' && <Field label="Full name" name="name" value={values.name} error={errors.name} onChange={(e) => setValues({ ...values, name: e.target.value })} placeholder="Alex Morgan" required />}
+          <Field label="Email address" name="email" type="email" value={values.email} error={errors.email} onChange={(e) => setValues({ ...values, email: e.target.value })} placeholder="you@example.com" required />
+          <Field label="Password" name="password" type="password" value={values.password} error={errors.password} onChange={(e) => setValues({ ...values, password: e.target.value })} placeholder="At least 8 characters" required />
+          <button className="primary wide" type="submit" disabled={busy}>{busy ? 'Please wait...' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
+          <p className="auth-switch">
+            {mode === 'login' ? 'New to the desk?' : 'Already have an account?'}
+            <button type="button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setErrors({}); setToast('') }}>
+              {mode === 'login' ? 'Create account' : 'Sign in'}
+            </button>
+          </p>
+        </form>
+      </section>
+    </main>
+  )
+}
+
+function AppShell({ user, onLogout, children }) {
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <button className="brand" onClick={() => { window.location.hash = '/tickets' }}>
+          <span className="brand-mark small"><Icon name="ticket" size={20} /></span>
+          <span>Support desk</span>
+        </button>
+        <nav>
+          <button className="nav-item active" onClick={() => { window.location.hash = '/tickets' }}>
+            <Icon name="inbox" /><span>Tickets</span>
+          </button>
+        </nav>
+        <div className="sidebar-user">
+          <div className="avatar">{user.name?.charAt(0).toUpper()}</div>
+          <div><strong>{user.name}</strong><span>{user.role}</span></div>
+          <button className="icon-button" onClick={onLogout} title="Sign out"><Icon name="logout" /></button>
+        </div>
+      </aside>
+      <main className="main-area">{children}</main>
+    </div>
+  )
+}
+
+function TicketModal({ onClose, onCreated }) {
+  const [values, setValues] = useState({ title: '', description: '', priority: 'medium' })
+  const [errors, setErrors] = useState({})
+  const [toast, setToast] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function submit(event) {
+    event.preventDefault()
+    setBusy(true); setErrors({}); setToast('')
+    try {
+      const body = await api('/api/tickets', { method: 'POST', body: JSON.stringify(values) })
+      onCreated(body.ticket)
+    } catch (error) {
+      setErrors(error.fields)
+      setToast(error.message)
+    } finally { setBusy(false) }
+  }
+
+  return (
+    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <section className="modal" role="dialog" aria-modal="true" aria-labelledby="new-ticket-title">
+        <header><div><span className="eyebrow">New request</span><h2 id="new-ticket-title">Create a ticket</h2></div><button className="icon-button" onClick={onClose}><Icon name="close" /></button></header>
+        <form onSubmit={submit}>
+          {toast && <div className="toast error" role="alert">{toast}</div>}
+          <Field label="Subject" value={values.title} error={errors.title} onChange={(e) => setValues({ ...values, title: e.target.value })} placeholder="What needs help?" required />
+          <label className="field"><span>Description</span><textarea value={values.description} aria-invalid={Boolean(errors.description)} onChange={(e) => setValues({ ...values, description: e.target.value })} placeholder="Include the steps you took and what you expected." required /><small className="field-error">{errors.description}</small></label>
+          <label className="field"><span>Priority</span><select value={values.priority} onChange={(e) => setValues({ ...values, priority: e.target.value })}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+          <div className="modal-actions"><button type="button" className="secondary" onClick={onClose}>Cancel</button><button type="submit" className="primary" disabled={busy}>{busy ? 'Creating...' : 'Create ticket'}</button></div>
+        </form>
+      </section>
+    </div>
+  )
+}
+
+function Dashboard({ user }) {
+  const [tickets, setTickets] = useState([])
+  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0 })
+  const [status, setStatus] = useState(new URLSearchParams(window.location.hash.split('?')[1]).get('status') || '')
+  const [priority, setPriority] = useState(new URLSearchParams(window.location.hash.split('?')[1]).get('priority') || '')
+  const [search, setSearch] = useState(new URLSearchParams(window.location.hash.split('?')[1]).get('search') || '')
+  const [searchDraft, setSearchDraft] = useState(search)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [modal, setModal] = useState(false)
+
+  function updateUrl(nextStatus = status, nextPriority = priority, nextSearch = search) {
+    const params = new URLSearchParams()
+    if (nextStatus) params.set('status', nextStatus)
+    if (nextPriority) params.set('priority', nextPriority)
+    if (nextSearch) params.set('search', nextSearch)
+    window.location.hash = `/tickets${params.size ? `?${params}` : ''}`
+  }
+
+  async function load() {
+    setLoading(true); setError('')
+    try {
+      const params = new URLSearchParams({ page: '1', limit: '10' })
+      if (status) params.set('status', status)
+      if (priority) params.set('priority', priority)
+      if (search) params.set('search', search)
+      const body = await api(`/api/tickets?${params}`)
+      setTickets(body.tickets)
+      setPagination(body.pagination)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally { setLoading(false) }
+  }
+
+  useEffect(() => { load() }, [status, priority, search])
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (searchDraft !== search) { setSearch(searchDraft); updateUrl(status, priority, searchDraft) }
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [searchDraft])
+
+  const openCount = useMemo(() => tickets.filter((ticket) => ticket.status === 'open').length, [tickets])
 
   return (
     <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
+      <header className="topbar">
+        <div><span className="eyebrow">Overview</span><h1>Tickets</h1></div>
+        <button className="primary" onClick={() => setModal(true)}><Icon name="plus" /> New ticket</button>
+      </header>
+      <section className="stats">
+        <article><span>All tickets</span><strong>{pagination.total}</strong></article>
+        <article><span>Open on this page</span><strong>{openCount}</strong></article>
+        <article><span>Your role</span><strong className="capitalize">{user.role}</strong></article>
       </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
+      <section className="ticket-panel">
+        <div className="filters">
+          <label className="search-box"><Icon name="search" /><input value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} placeholder="Search tickets..." /></label>
+          <select value={status} onChange={(e) => { setStatus(e.target.value); updateUrl(e.target.value, priority, search) }} aria-label="Filter by status">
+            <option value="">All statuses</option>
+            {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+          <select value={priority} onChange={(e) => { setPriority(e.target.value); updateUrl(status, e.target.value, search) }} aria-label="Filter by priority">
+            <option value="">All priorities</option>
+            {Object.entries(priorityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
+        {loading ? (
+          <div className="data-state"><div className="spinner" /><p>Loading tickets...</p></div>
+        ) : error ? (
+          <div className="data-state"><h3>Could not load tickets</h3><p>{error}</p><button className="secondary" onClick={load}>Try again</button></div>
+        ) : tickets.length === 0 ? (
+          <div className="data-state"><span className="empty-icon"><Icon name="ticket" size={28} /></span><h3>{search || status || priority ? 'No tickets match these filters' : 'No tickets yet'}</h3><p>{search || status || priority ? 'Try removing a filter.' : 'Create the first support request.'}</p></div>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Ticket</th><th>Status</th><th>Priority</th><th>Created</th><th /></tr></thead>
+              <tbody>{tickets.map((ticket) => (
+                <tr key={ticket.id} onClick={() => { window.location.hash = `/tickets/${ticket.id}` }}>
+                  <td><strong>#{ticket.id} {ticket.title}</strong><span>{ticket.creator_name}</span></td>
+                  <td><span className={`badge status-${ticket.status}`}>{statusLabels[ticket.status]}</span></td>
+                  <td><span className={`badge priority-${ticket.priority}`}>{priorityLabels[ticket.priority]}</span></td>
+                  <td>{new Date(ticket.created_at).toLocaleDateString()}</td>
+                  <td><Icon name="chevron" /></td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        )}
       </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
+      {modal && <TicketModal onClose={() => setModal(false)} onCreated={(ticket) => { setModal(false); window.location.hash = `/tickets/${ticket.id}` }} />}
     </>
+  )
+}
+
+function TicketDetail({ id, user }) {
+  const [ticket, setTicket] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [toast, setToast] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function load() {
+    setLoading(true); setError('')
+    try { setTicket((await api(`/api/tickets/${id}`)).ticket) }
+    catch (requestError) { setError(requestError.message) }
+    finally { setLoading(false) }
+  }
+  useEffect(() => { load() }, [id])
+
+  async function updateStatus(status) {
+    setBusy(true); setToast('')
+    try {
+      const body = await api(`/api/tickets/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) })
+      setTicket(body.ticket)
+      setToast('Ticket status updated')
+    } catch (requestError) { setToast(requestError.message) }
+    finally { setBusy(false) }
+  }
+
+  async function removeTicket() {
+    if (!window.confirm('Delete this ticket?')) return
+    setBusy(true)
+    try { await api(`/api/tickets/${id}`, { method: 'DELETE' }); window.location.hash = '/tickets' }
+    catch (requestError) { setToast(requestError.message); setBusy(false) }
+  }
+
+  return (
+    <>
+      <header className="detail-topbar"><button className="back-button" onClick={() => { window.location.hash = '/tickets' }}>← Back to tickets</button></header>
+      {loading ? <div className="data-state"><div className="spinner" /><p>Loading ticket...</p></div>
+        : error ? <div className="data-state"><h3>Ticket unavailable</h3><p>{error}</p><button className="secondary" onClick={() => { window.location.hash = '/tickets' }}>Return to tickets</button></div>
+        : <article className="ticket-detail">
+          {toast && <div className="toast" role="status">{toast}</div>}
+          <div className="detail-main">
+            <span className="eyebrow">Ticket #{ticket.id}</span>
+            <h1>{ticket.title}</h1>
+            <div className="detail-meta"><span className={`badge status-${ticket.status}`}>{statusLabels[ticket.status]}</span><span className={`badge priority-${ticket.priority}`}>{priorityLabels[ticket.priority]} priority</span></div>
+            <section><h3>Description</h3><p>{ticket.description}</p></section>
+          </div>
+          <aside className="detail-side">
+            <h3>Details</h3>
+            <dl><div><dt>Requester</dt><dd>{ticket.creator_name}</dd></div><div><dt>Created</dt><dd>{new Date(ticket.created_at).toLocaleString()}</dd></div><div><dt>Updated</dt><dd>{new Date(ticket.updated_at).toLocaleString()}</dd></div></dl>
+            {user.role === 'admin' && (
+              <><label className="field"><span>Status</span><select value={ticket.status} disabled={busy} onChange={(e) => updateStatus(e.target.value)}>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><button className="danger-button" disabled={busy} onClick={removeTicket}>Delete ticket</button></>
+            )}
+          </aside>
+        </article>}
+    </>
+  )
+}
+
+function App() {
+  const [user, setUser] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [authMode, setAuthMode] = useState('login')
+  const [route, setRoute] = useState(window.location.hash || '#/tickets')
+
+  useEffect(() => {
+    const updateRoute = () => setRoute(window.location.hash || '#/tickets')
+    window.addEventListener('hashchange', updateRoute)
+    api('/api/me').then((body) => setUser(body.user)).catch(() => setUser(null)).finally(() => setLoading(false))
+    return () => window.removeEventListener('hashchange', updateRoute)
+  }, [])
+
+  async function logout() {
+    try { await api('/api/auth/logout', { method: 'POST', body: '{}' }) } catch {}
+    setUser(null)
+  }
+
+  if (loading) return <div className="page-loader"><div className="spinner" /></div>
+  if (!user) return <AuthScreen mode={authMode} setMode={setAuthMode} onAuth={setUser} />
+
+  const path = route.replace(/^#/, '')
+  const detail = path.match(/^\/tickets\/(\d+)/)
+  return (
+    <AppShell user={user} onLogout={logout}>
+      {detail ? <TicketDetail id={detail[1]} user={user} /> : <Dashboard user={user} />}
+    </AppShell>
   )
 }
 
