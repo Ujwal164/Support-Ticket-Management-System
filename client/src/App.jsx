@@ -304,7 +304,10 @@ function TicketDetail({ id, user }) {
             <h3>Details</h3>
             <dl><div><dt>Requester</dt><dd>{ticket.creator_name}</dd></div><div><dt>Created</dt><dd>{new Date(ticket.created_at).toLocaleString()}</dd></div><div><dt>Updated</dt><dd>{new Date(ticket.updated_at).toLocaleString()}</dd></div></dl>
             {user.role === 'admin' && (
-              <><label className="field"><span>Status</span><select value={ticket.status} disabled={busy} onChange={(e) => updateStatus(e.target.value)}>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><button className="danger-button" disabled={busy} onClick={removeTicket}>Delete ticket</button></>
+              <label className="field"><span>Status</span><select value={ticket.status} disabled={busy} onChange={(e) => updateStatus(e.target.value)}>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+            )}
+            {ticket.created_by === user.id && ticket.status === 'open' && (
+              <button className="danger-button" disabled={busy} onClick={removeTicket}>Delete ticket</button>
             )}
           </aside>
         </article>}

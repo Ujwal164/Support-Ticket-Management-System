@@ -48,10 +48,6 @@ function requireAuth(req, res, next) {
   if (!req.session.userId) return res.status(401).json({ error: { message: 'Please sign in' } })
   next()
 }
-function requireAdmin(req, res, next) {
-  if (req.session.role !== 'admin') return res.status(403).json({ error: { message: 'Admin access required' } })
-  next()
-}
 function publicUser(row) {
   return { id: row.id, name: row.name, email: row.email, role: row.role }
 }
@@ -184,13 +180,23 @@ app.patch('/api/tickets/:id', requireAuth, async (req, res, next) => {
   } catch (error) { next(error) }
 })
 
-app.delete('/api/tickets/:id', requireAuth, requireAdmin, async (req, res, next) => {
+app.delete('/api/tickets/:id', requireAuth, async (req, res, next) => {
   try {
     const id = Number(req.params.id)
     if (!Number.isInteger(id)) return res.status(400).json({ error: { message: 'Invalid ticket ID' } })
-    const result = await pool.query('DELETE FROM tickets WHERE id = $1', [id])
-    if (result.rowCount === 0) return res.status(404).json({ error: { message: 'Ticket not found' } })
-    res.status(204).end()
+
+    // Owner, id and "still open" are checked inside the DELETE itself,
+    // so an admin changing the status at the same moment cannot slip past the check.
+    const result = await pool.query(
+      `DELETE FROM tickets WHERE id = $1 AND created_by = $2 AND status = 'open'`,
+      [id, req.session.userId],
+    )
+    if (result.rowCount === 1) return res.status(204).end()
+
+    // Nothing was deleted: find out why. Another user's ticket looks the same as a missing one (404).
+    const own = await pool.query('SELECT status FROM tickets WHERE id = $1 AND created_by = $2', [id, req.session.userId])
+    if (!own.rows[0]) return res.status(404).json({ error: { message: 'Ticket not found' } })
+    res.status(409).json({ error: { message: 'Only open tickets can be deleted' } })
   } catch (error) { next(error) }
 })
 
