@@ -157,26 +157,42 @@ app.patch('/api/tickets/:id', requireAuth, async (req, res, next) => {
     const id = Number(req.params.id)
     if (!Number.isInteger(id)) return res.status(400).json({ error: { message: 'Invalid ticket ID' } })
     const data = ticketUpdateSchema.parse(req.body)
-    const current = await pool.query('SELECT * FROM tickets WHERE id = $1', [id])
-    const ticket = current.rows[0]
-    if (!ticket) return res.status(404).json({ error: { message: 'Ticket not found' } })
-    const canEdit = req.session.role === 'admin' || ticket.created_by === req.session.userId
-    if (!canEdit) return res.status(404).json({ error: { message: 'Ticket not found' } })
-    if (data.status && req.session.role !== 'admin') return res.status(403).json({ error: { message: 'Only admins can change status' } })
-    const fields = []
-    const values = []
-    for (const key of ['title', 'description', 'priority', 'status']) {
-      if (data[key] !== undefined) {
-        values.push(data[key])
-        fields.push(`${key} = $${values.length}`)
-      }
+    const contentKeys = ['title', 'description', 'priority'].filter((key) => data[key] !== undefined)
+
+    // Admin: may change the status only, on any ticket.
+    if (req.session.role === 'admin') {
+      if (contentKeys.length > 0) return res.status(403).json({ error: { message: 'Admins can only change the status' } })
+      const updated = await pool.query(
+        'UPDATE tickets SET status = $1, updated_at = now() WHERE id = $2 RETURNING *',
+        [data.status, id],
+      )
+      if (!updated.rows[0]) return res.status(404).json({ error: { message: 'Ticket not found' } })
+      return res.json({ ticket: ticketResult(updated.rows[0]) })
     }
-    values.push(id)
+
+    // Owner: may change title, description and priority, only while the ticket is open.
+    if (data.status !== undefined) return res.status(403).json({ error: { message: 'Only admins can change status' } })
+
+    // Build "title = $1, priority = $2" from the fields that were sent. Column names come
+    // from the fixed contentKeys list, never from the request, so this stays injection-safe.
+    const values = contentKeys.map((key) => data[key])
+    const setSql = contentKeys.map((key, i) => `${key} = $${i + 1}`).join(', ')
+    values.push(id, req.session.userId)
+
+    // Owner and "still open" are checked inside the UPDATE itself, so an admin changing
+    // the status at the same moment cannot slip past the check.
     const updated = await pool.query(
-      `UPDATE tickets SET ${fields.join(', ')}, updated_at = now() WHERE id = $${values.length} RETURNING *`,
+      `UPDATE tickets SET ${setSql}, updated_at = now()
+       WHERE id = $${values.length - 1} AND created_by = $${values.length} AND status = 'open'
+       RETURNING *`,
       values,
     )
-    res.json({ ticket: ticketResult(updated.rows[0]) })
+    if (updated.rows[0]) return res.json({ ticket: ticketResult(updated.rows[0]) })
+
+    // Nothing was updated: find out why. Another user's ticket looks the same as a missing one (404).
+    const own = await pool.query('SELECT status FROM tickets WHERE id = $1 AND created_by = $2', [id, req.session.userId])
+    if (!own.rows[0]) return res.status(404).json({ error: { message: 'Ticket not found' } })
+    res.status(409).json({ error: { message: 'Only open tickets can be edited' } })
   } catch (error) { next(error) }
 })
 
