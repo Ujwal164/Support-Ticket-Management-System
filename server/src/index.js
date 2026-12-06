@@ -51,6 +51,19 @@ function requireAuth(req, res, next) {
 function publicUser(row) {
   return { id: row.id, name: row.name, email: row.email, role: row.role }
 }
+
+// Throw away the current session and start a new one with a fresh ID, then record who signed in.
+// This stops session fixation: a session ID someone got hold of before sign-in is useless afterwards.
+function startSession(req, user) {
+  return new Promise((resolve, reject) => {
+    req.session.regenerate((error) => {
+      if (error) return reject(error)
+      req.session.userId = user.id
+      req.session.role = user.role
+      resolve()
+    })
+  })
+}
 function ticketResult(row) {
   return { ...row, created_at: row.created_at, updated_at: row.updated_at }
 }
@@ -64,8 +77,7 @@ app.post('/api/auth/register', authLimiter, async (req, res, next) => {
        VALUES ($1, $2, $3, 'user') RETURNING id, name, email, role`,
       [data.name, data.email, hash],
     )
-    req.session.userId = result.rows[0].id
-    req.session.role = result.rows[0].role
+    await startSession(req, result.rows[0])
     res.status(201).json({ user: publicUser(result.rows[0]) })
   } catch (error) { next(error) }
 })
@@ -78,8 +90,7 @@ app.post('/api/auth/login', authLimiter, async (req, res, next) => {
     if (!user || !(await bcrypt.compare(data.password, user.password_hash))) {
       return res.status(401).json({ error: { message: 'Wrong email or password' } })
     }
-    req.session.userId = user.id
-    req.session.role = user.role
+    await startSession(req, user)
     res.json({ user: publicUser(user) })
   } catch (error) { next(error) }
 })
