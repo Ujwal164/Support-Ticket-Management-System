@@ -52,3 +52,5 @@ async function seed() {
 
   console.log('Seed complete')
 }
+
+seed().finally(() => pool.end())
