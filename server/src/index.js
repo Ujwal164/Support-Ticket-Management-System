@@ -192,7 +192,7 @@ app.delete('/api/tickets/:id', requireAuth, requireAdmin, async (req, res, next)
   } catch (error) { next(error) }
 })
 
-app.use((error, req, res, next) => {
+app.use((error, req, res, _next) => {
   if (error?.code === '23505') return res.status(409).json({ error: { message: 'Email already exists', fields: { email: 'This email is already registered' } } })
   if (error instanceof z.ZodError) {
     const fields = Object.fromEntries(error.issues.map((issue) => [issue.path.join('.') || 'form', issue.message]))
