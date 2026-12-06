@@ -24,7 +24,7 @@ async function seed() {
 
   const user = await pool.query(`SELECT id FROM users WHERE email = 'user1@example.com'`)
   const priorities = ['low', 'medium', 'high']
-  const statuses = ['open', 'pending', 'resolved', 'closed']
+  const statuses = ['open', 'in_progress', 'resolved']
 
   for (let i = 1; i <= 10; i += 1) {
     await pool.query(
