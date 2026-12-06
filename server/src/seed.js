@@ -28,17 +28,17 @@ async function seed() {
 
   for (let i = 1; i <= 10; i += 1) {
     await pool.query(
-      `INSERT INTO tickets (title, description, priority, status, created_by)
-       SELECT $1, $2, $3, $4, $5
-       WHERE NOT EXISTS (SELECT 1 FROM tickets WHERE title = $1)`,
-      [
-        `Demo support request ${i}`,
-        `This is demo ticket ${i}. It includes enough detail to reproduce the reported issue.`,
-        priorities[i % priorities.length],
-        statuses[i % statuses.length],
-        i % 2 === 0 ? user.rows[0].id : admin.rows[0].id,
-      ],
-    )
+  `INSERT INTO tickets (title, description, priority, status, created_by)
+   SELECT $1::varchar, $2, $3, $4, $5
+   WHERE NOT EXISTS (SELECT 1 FROM tickets WHERE title = $1::varchar)`,
+  [
+    `Demo support request ${i}`,
+    `This is demo ticket ${i}. It includes enough detail to reproduce the reported issue.`,
+    priorities[i % priorities.length],
+    statuses[i % statuses.length],
+    i % 2 === 0 ? user.rows[0].id : admin.rows[0].id,
+  ],
+)
   }
   console.log('Seed complete')
 }
