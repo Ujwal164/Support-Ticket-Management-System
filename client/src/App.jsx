@@ -21,7 +21,7 @@ async function api(path, options = {}) {
 }
 
 const priorityLabels = { low: 'Low', medium: 'Medium', high: 'High' }
-const statusLabels = { open: 'Open', pending: 'Pending', resolved: 'Resolved', closed: 'Closed' }
+const statusLabels = { open: 'Open', in_progress: 'In Progress', resolved: 'Resolved' }
 
 function Icon({ name, size = 18 }) {
   const paths = {

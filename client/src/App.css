@@ -71,9 +71,8 @@ td strong { max-width:430px; overflow:hidden; text-overflow:ellipsis; white-spac
 td > span:not(.badge) { margin-top:5px; color:var(--muted); font-size:12px; }
 .badge { width:max-content; border-radius:999px; padding:5px 9px; font-size:11px; font-weight:800; }
 .status-open { background:#edf4ff; color:#356dcc; }
-.status-pending { background:#fff5df; color:#95661d; }
+.status-in_progress { background:#fff5df; color:#95661d; }
 .status-resolved { background:#eaf8ef; color:#39774a; }
-.status-closed { background:#eef0f3; color:#626a78; }
 .priority-low { background:#edf7f2; color:#4a7560; }
 .priority-medium { background:#fff4dc; color:#92651f; }
 .priority-high { background:#fdecee; color:#ad4250; }

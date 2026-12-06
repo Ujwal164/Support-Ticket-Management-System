@@ -23,6 +23,8 @@ app.use(session({
   cookie: { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' },
 }))
 
+const STATUSES = ['open', 'in_progress', 'resolved']
+
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-7' })
 const registerSchema = z.object({
   name: z.string().trim().min(2).max(80),
@@ -39,7 +41,7 @@ const ticketUpdateSchema = z.object({
   title: z.string().trim().min(3).max(150).optional(),
   description: z.string().trim().min(10).max(5000).optional(),
   priority: z.enum(['low', 'medium', 'high']).optional(),
-  status: z.enum(['open', 'pending', 'resolved', 'closed']).optional(),
+  status: z.enum(STATUSES).optional(),
 }).refine((value) => Object.keys(value).length > 0)
 
 function requireAuth(req, res, next) {
@@ -107,7 +109,7 @@ app.get('/api/tickets', requireAuth, async (req, res, next) => {
     const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 10))
     const values = []
     const where = req.session.role === 'admin' ? [] : [`t.created_by = $${values.push(req.session.userId)}`]
-    if (['open', 'pending', 'resolved', 'closed'].includes(status)) where.push(`t.status = $${values.push(status)}`)
+    if (STATUSES.includes(status)) where.push(`t.status = $${values.push(status)}`)
     if (['low', 'medium', 'high'].includes(priority)) where.push(`t.priority = $${values.push(priority)}`)
     if (search) where.push(`(t.title ILIKE $${values.push(`%${search}%`)} OR t.description ILIKE $${values.push(`%${search}%`)})`)
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : ''
