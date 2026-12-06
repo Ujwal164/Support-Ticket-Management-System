@@ -54,7 +54,6 @@ function AuthScreen({ mode, setMode, onAuth }) {
   const [busy, setBusy] = useState(false)
 
   async function submit(event) {
-    event.preventEvent?.()
     event.preventDefault()
     setBusy(true)
     setErrors({})
@@ -117,7 +116,7 @@ function AppShell({ user, onLogout, children }) {
           </button>
         </nav>
         <div className="sidebar-user">
-          <div className="avatar">{user.name?.charAt(0).toUpper()}</div>
+          <div className="avatar">{user.name?.charAt(0).toUpperCase()}</div>
           <div><strong>{user.name}</strong><span>{user.role}</span></div>
           <button className="icon-button" onClick={onLogout} title="Sign out"><Icon name="logout" /></button>
         </div>
