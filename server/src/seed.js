@@ -6,21 +6,21 @@ const password = process.env.SEED_PASSWORD || 'Support123!'
 async function seed() {
   const adminHash = await bcrypt.hash(password, 12)
   const admin = await pool.query(
-    `INSERT INTO users (name, email, password_hash, role)
-     VALUES ('Seed Admin', 'admin@example.com', $1, 'admin')
-     ON CONFLICT (email) DO UPDATE SET role = 'admin', password_hash = EXCLUDED.password_hash
-     RETURNING id`,
-    [adminHash],
-  )
+  `INSERT INTO users (name, email, password_hash, role)
+   VALUES ('Seed Admin', 'admin@example.com', $1, 'admin')
+   ON CONFLICT ((lower(email))) DO UPDATE SET role = 'admin', password_hash = EXCLUDED.password_hash
+   RETURNING id`,
+  [adminHash],
+)
 
   for (let i = 1; i <= 2; i += 1) {
-    await pool.query(
-      `INSERT INTO users (name, email, password_hash, role)
-       VALUES ($1, $2, $3, 'user')
-       ON CONFLICT (email) DO NOTHING`,
-      [`Demo User ${i}`, `user${i}@example.com`, adminHash],
-    )
-  }
+  await pool.query(
+    `INSERT INTO users (name, email, password_hash, role)
+     VALUES ($1, $2, $3, 'user')
+     ON CONFLICT ((lower(email))) DO NOTHING`,
+    [`Demo User ${i}`, `user${i}@example.com`, adminHash],
+  )
+}
 
   const user = await pool.query(`SELECT id FROM users WHERE email = 'user1@example.com'`)
   const priorities = ['low', 'medium', 'high']
