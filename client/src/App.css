@@ -719,6 +719,13 @@ td > span:not(.badge) {
   margin: 16px 0;
 }
 
+.detail-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.detail-side .secondary,
 .detail-side .danger-button {
   width: 100%;
 }

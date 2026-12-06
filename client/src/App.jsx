@@ -126,8 +126,14 @@ function AppShell({ user, onLogout, children }) {
   )
 }
 
-function TicketModal({ onClose, onCreated }) {
-  const [values, setValues] = useState({ title: '', description: '', priority: 'medium' })
+// One form for both actions: pass `ticket` to edit it, leave it out to create a new one.
+function TicketModal({ ticket, onClose, onSaved }) {
+  const isEdit = Boolean(ticket)
+  const [values, setValues] = useState({
+    title: ticket?.title ?? '',
+    description: ticket?.description ?? '',
+    priority: ticket?.priority ?? 'medium',
+  })
   const [errors, setErrors] = useState({})
   const [toast, setToast] = useState('')
   const [busy, setBusy] = useState(false)
@@ -136,8 +142,10 @@ function TicketModal({ onClose, onCreated }) {
     event.preventDefault()
     setBusy(true); setErrors({}); setToast('')
     try {
-      const body = await api('/api/tickets', { method: 'POST', body: JSON.stringify(values) })
-      onCreated(body.ticket)
+      const body = isEdit
+        ? await api(`/api/tickets/${ticket.id}`, { method: 'PATCH', body: JSON.stringify(values) })
+        : await api('/api/tickets', { method: 'POST', body: JSON.stringify(values) })
+      onSaved(body.ticket)
     } catch (error) {
       setErrors(error.fields)
       setToast(error.message)
@@ -147,13 +155,13 @@ function TicketModal({ onClose, onCreated }) {
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <section className="modal" role="dialog" aria-modal="true" aria-labelledby="new-ticket-title">
-        <header><div><span className="eyebrow">New request</span><h2 id="new-ticket-title">Create a ticket</h2></div><button className="icon-button" onClick={onClose}><Icon name="close" /></button></header>
+        <header><div><span className="eyebrow">{isEdit ? `Ticket #${ticket.id}` : 'New request'}</span><h2 id="new-ticket-title">{isEdit ? 'Edit ticket' : 'Create a ticket'}</h2></div><button className="icon-button" onClick={onClose}><Icon name="close" /></button></header>
         <form onSubmit={submit}>
           {toast && <div className="toast error" role="alert">{toast}</div>}
           <Field label="Subject" value={values.title} error={errors.title} onChange={(e) => setValues({ ...values, title: e.target.value })} placeholder="What needs help?" required />
           <label className="field"><span>Description</span><textarea value={values.description} aria-invalid={Boolean(errors.description)} onChange={(e) => setValues({ ...values, description: e.target.value })} placeholder="Include the steps you took and what you expected." required /><small className="field-error">{errors.description}</small></label>
           <label className="field"><span>Priority</span><select value={values.priority} onChange={(e) => setValues({ ...values, priority: e.target.value })}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
-          <div className="modal-actions"><button type="button" className="secondary" onClick={onClose}>Cancel</button><button type="submit" className="primary" disabled={busy}>{busy ? 'Creating...' : 'Create ticket'}</button></div>
+          <div className="modal-actions"><button type="button" className="secondary" onClick={onClose}>Cancel</button><button type="submit" className="primary" disabled={busy}>{isEdit ? (busy ? 'Saving...' : 'Save changes') : (busy ? 'Creating...' : 'Create ticket')}</button></div>
         </form>
       </section>
     </div>
@@ -250,7 +258,7 @@ function Dashboard({ user }) {
           </div>
         )}
       </section>
-      {modal && <TicketModal onClose={() => setModal(false)} onCreated={(ticket) => { setModal(false); window.location.hash = `/tickets/${ticket.id}` }} />}
+      {modal && <TicketModal onClose={() => setModal(false)} onSaved={(ticket) => { setModal(false); window.location.hash = `/tickets/${ticket.id}` }} />}
     </>
   )
 }
@@ -261,6 +269,7 @@ function TicketDetail({ id, user }) {
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
   const [busy, setBusy] = useState(false)
+  const [editing, setEditing] = useState(false)
 
   async function load() {
     setLoading(true); setError('')
@@ -274,7 +283,8 @@ function TicketDetail({ id, user }) {
     setBusy(true); setToast('')
     try {
       const body = await api(`/api/tickets/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) })
-      setTicket(body.ticket)
+      // Merge: the PATCH response has no creator_name, so keep the one we already have.
+      setTicket((current) => ({ ...current, ...body.ticket }))
       setToast('Ticket status updated')
     } catch (requestError) { setToast(requestError.message) }
     finally { setBusy(false) }
@@ -307,10 +317,24 @@ function TicketDetail({ id, user }) {
               <label className="field"><span>Status</span><select value={ticket.status} disabled={busy} onChange={(e) => updateStatus(e.target.value)}>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
             )}
             {ticket.created_by === user.id && ticket.status === 'open' && (
-              <button className="danger-button" disabled={busy} onClick={removeTicket}>Delete ticket</button>
+              <div className="detail-actions">
+                <button className="secondary" disabled={busy} onClick={() => setEditing(true)}>Edit ticket</button>
+                <button className="danger-button" disabled={busy} onClick={removeTicket}>Delete ticket</button>
+              </div>
             )}
           </aside>
         </article>}
+      {editing && (
+        <TicketModal
+          ticket={ticket}
+          onClose={() => setEditing(false)}
+          onSaved={(saved) => {
+            setTicket((current) => ({ ...current, ...saved }))
+            setEditing(false)
+            setToast('Ticket updated')
+          }}
+        />
+      )}
     </>
   )
 }
