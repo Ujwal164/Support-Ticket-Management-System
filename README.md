@@ -192,7 +192,7 @@ All routes are under `/api` and return JSON. Errors always use this shape:
 - Login and register are rate limited (20 requests per 15 minutes)
 - Secrets live in `.env`, which is not committed
 
-## Known limitations and work in progress
+## Current Known limitations and work in progress
 
 - Users cannot yet edit or delete their own open tickets from the UI. The planned rule is that owners can edit or delete while a ticket is Open.
 - Admins can currently delete tickets. The plan is to remove this so only owners delete.
