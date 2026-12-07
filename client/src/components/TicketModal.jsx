@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { api } from '../api'
+import { priorityLabels } from '../constants'
 import { Field } from './Field'
-import { Icon } from './Icon'
+import { Modal } from './Modal'
 
 // One form for both actions: pass `ticket` to edit it, leave it out to create a new one.
 export function TicketModal({ ticket, onClose, onSaved }) {
@@ -12,14 +13,16 @@ export function TicketModal({ ticket, onClose, onSaved }) {
     priority: ticket?.priority ?? 'medium',
   })
   const [errors, setErrors] = useState({})
-  const [toast, setToast] = useState('')
+  const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+
+  const update = (key) => (event) => setValues({ ...values, [key]: event.target.value })
 
   async function submit(event) {
     event.preventDefault()
     setBusy(true)
     setErrors({})
-    setToast('')
+    setMessage('')
     try {
       const body = isEdit
         ? await api(`/api/tickets/${ticket.id}`, { method: 'PATCH', body: JSON.stringify(values) })
@@ -27,80 +30,54 @@ export function TicketModal({ ticket, onClose, onSaved }) {
       onSaved(body.ticket)
     } catch (error) {
       setErrors(error.fields || {})
-      setToast(error.message)
-    } finally {
+      setMessage(error.message)
       setBusy(false)
     }
   }
 
   return (
-    <div
-      className="modal-backdrop"
-      role="presentation"
-      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
-    >
-      <section className="modal" role="dialog" aria-modal="true" aria-labelledby="new-ticket-title">
-        <header>
-          <div>
-            <span className="eyebrow">{isEdit ? `Ticket #${ticket.id}` : 'New request'}</span>
-            <h2 id="new-ticket-title">{isEdit ? 'Edit ticket' : 'Create a ticket'}</h2>
+    <Modal title={isEdit ? `Edit ticket #${ticket.id}` : 'New ticket'} onClose={onClose}>
+      <form onSubmit={submit}>
+        {message && (
+          <div className="alert error" role="alert">
+            {message}
           </div>
-          <button className="icon-button" onClick={onClose}>
-            <Icon name="close" />
+        )}
+        <Field
+          label="Title"
+          value={values.title}
+          error={errors.title}
+          onChange={update('title')}
+          maxLength={150}
+          required
+          data-autofocus
+        />
+        <Field
+          as="textarea"
+          label="Description"
+          hint="What happened, what you tried and what you expected."
+          value={values.description}
+          error={errors.description}
+          onChange={update('description')}
+          maxLength={5000}
+          required
+        />
+        <Field as="select" label="Priority" value={values.priority} onChange={update('priority')}>
+          {Object.entries(priorityLabels).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </Field>
+        <div className="modal-actions">
+          <button type="button" className="secondary" onClick={onClose}>
+            Cancel
           </button>
-        </header>
-        <form onSubmit={submit}>
-          {toast && (
-            <div className="toast error" role="alert">
-              {toast}
-            </div>
-          )}
-          <Field
-            label="Subject"
-            value={values.title}
-            error={errors.title}
-            onChange={(e) => setValues({ ...values, title: e.target.value })}
-            placeholder="What needs help?"
-            required
-          />
-          <label className="field">
-            <span>Description</span>
-            <textarea
-              value={values.description}
-              aria-invalid={Boolean(errors.description)}
-              onChange={(e) => setValues({ ...values, description: e.target.value })}
-              placeholder="Include the steps you took and what you expected."
-              required
-            />
-            <small className="field-error">{errors.description}</small>
-          </label>
-          <label className="field">
-            <span>Priority</span>
-            <select
-              value={values.priority}
-              onChange={(e) => setValues({ ...values, priority: e.target.value })}
-            >
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-            </select>
-          </label>
-          <div className="modal-actions">
-            <button type="button" className="secondary" onClick={onClose}>
-              Cancel
-            </button>
-            <button type="submit" className="primary" disabled={busy}>
-              {isEdit
-                ? busy
-                  ? 'Saving...'
-                  : 'Save changes'
-                : busy
-                  ? 'Creating...'
-                  : 'Create ticket'}
-            </button>
-          </div>
-        </form>
-      </section>
-    </div>
+          <button type="submit" className="primary" disabled={busy}>
+            {busy ? 'Saving…' : isEdit ? 'Save changes' : 'Create ticket'}
+          </button>
+        </div>
+      </form>
+    </Modal>
   )
 }

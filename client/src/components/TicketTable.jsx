@@ -72,7 +72,7 @@ export function TicketTable({
               <td>
                 {onStatusChange ? (
                   <select
-                    className="status-select"
+                    className={`status-select status-${ticket.status}`}
                     value={ticket.status}
                     disabled={updatingId === ticket.id}
                     aria-label={`Status of ticket #${ticket.id}`}

@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { api } from '../api'
 import { Pagination } from '../components/Pagination'
-import { StatCards } from '../components/StatCards'
+import { StatusSummary } from '../components/StatusSummary'
 import { TicketFilters } from '../components/TicketFilters'
 import { TicketTable } from '../components/TicketTable'
 import { statusLabels } from '../constants'
 import { useApi } from '../hooks/useApi'
 import { useTicketFilters } from '../hooks/useTicketFilters'
+import { useToast } from '../context/toast-context'
 
 // Every ticket from every user, with counts per status and a status dropdown per row.
 export function AdminDashboard() {
@@ -14,11 +15,10 @@ export function AdminDashboard() {
   const list = useApi(`/api/tickets?${apiQuery}`)
   const stats = useApi('/api/tickets/stats')
   const [updatingId, setUpdatingId] = useState(null)
-  const [toast, setToast] = useState(null)
+  const toast = useToast()
 
   async function changeStatus(ticket, status) {
     setUpdatingId(ticket.id)
-    setToast(null)
     try {
       const body = await api(`/api/tickets/${ticket.id}`, {
         method: 'PATCH',
@@ -33,31 +33,22 @@ export function AdminDashboard() {
         ),
       }))
       stats.reload()
-      setToast({ type: 'success', message: `Ticket #${ticket.id} is now ${statusLabels[status]}` })
+      toast.success(`Ticket #${ticket.id} changed to ${statusLabels[status]}`)
     } catch (error) {
-      setToast({ type: 'error', message: error.message })
+      toast.error(error.message)
     } finally {
       setUpdatingId(null)
     }
   }
 
   return (
-    <>
+    <div className="list-page">
       <header className="topbar">
         <div>
-          <span className="eyebrow">Admin</span>
           <h1>All tickets</h1>
         </div>
       </header>
-      <StatCards stats={stats.data?.stats} />
-      {toast && (
-        <div
-          className={`toast${toast.type === 'error' ? ' error' : ''}`}
-          role={toast.type === 'error' ? 'alert' : 'status'}
-        >
-          {toast.message}
-        </div>
-      )}
+      <StatusSummary stats={stats.data?.stats} />
       <section className="ticket-panel">
         <TicketFilters filters={filters} setFilter={setFilter} />
         <TicketTable
@@ -77,6 +68,6 @@ export function AdminDashboard() {
           <Pagination {...list.data.pagination} page={filters.page} onPageChange={setPage} />
         )}
       </section>
-    </>
+    </div>
   )
 }
