@@ -145,7 +145,11 @@ app.get('/api/tickets', requireAuth, async (req, res, next) => {
     const where = req.session.role === 'admin' ? [] : [`t.created_by = $${values.push(req.session.userId)}`]
     if (STATUSES.includes(status)) where.push(`t.status = $${values.push(status)}`)
     if (['low', 'medium', 'high'].includes(priority)) where.push(`t.priority = $${values.push(priority)}`)
-    if (search) where.push(`(t.title ILIKE $${values.push(`%${search}%`)} OR t.description ILIKE $${values.push(`%${search}%`)})`)
+    if (search) {
+      // Escape LIKE's wildcards so "50%" or "user_1" are searched for literally.
+      const pattern = `%${search.replace(/[\\%_]/g, '\\$&')}%`
+      where.push(`(t.title ILIKE $${values.push(pattern)} ESCAPE '\\' OR t.description ILIKE $${values.length} ESCAPE '\\')`)
+    }
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : ''
     const offset = (page - 1) * limit
     const count = await pool.query(`SELECT count(*)::int AS total FROM tickets t ${whereSql}`, values)
