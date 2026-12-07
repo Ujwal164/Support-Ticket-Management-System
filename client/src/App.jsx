@@ -3,8 +3,10 @@ import {
   Link,
   NavLink,
   Navigate,
+  Outlet,
   Route,
   Routes,
+  useLocation,
   useNavigate,
   useParams,
   useSearchParams,
@@ -12,6 +14,10 @@ import {
 import './App.css'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001'
+
+// App registers a function here; api() calls it when a signed-in request gets 401
+// (session expired or server restarted), so the user is sent back to the login page.
+let handleUnauthorized = () => {}
 
 async function api(path, options = {}) {
   const response = await fetch(`${API_URL}${path}`, {
@@ -21,6 +27,10 @@ async function api(path, options = {}) {
   })
   if (response.status === 204) return null
   const body = await response.json().catch(() => null)
+  // 401 from /api/me or the login form is normal (not signed in / wrong password), so skip those.
+  if (response.status === 401 && path !== '/api/me' && !path.startsWith('/api/auth/')) {
+    handleUnauthorized()
+  }
   if (!response.ok) {
     const error = new Error(body?.error?.message || 'Request failed')
     error.fields = body?.error?.fields || {}
@@ -104,11 +114,13 @@ function Field({ label, error, ...props }) {
   )
 }
 
-function AuthScreen({ mode, setMode, onAuth }) {
+// Shown at /login (mode "login") and /register (mode "register").
+function AuthScreen({ mode, notice, onAuth }) {
   const [values, setValues] = useState({ name: '', email: '', password: '' })
   const [errors, setErrors] = useState({})
-  const [toast, setToast] = useState('')
+  const [toast, setToast] = useState(notice || '')
   const [busy, setBusy] = useState(false)
+  const location = useLocation()
 
   async function submit(event) {
     event.preventDefault()
@@ -193,16 +205,11 @@ function AuthScreen({ mode, setMode, onAuth }) {
           </button>
           <p className="auth-switch">
             {mode === 'login' ? 'New to the desk?' : 'Already have an account?'}
-            <button
-              type="button"
-              onClick={() => {
-                setMode(mode === 'login' ? 'register' : 'login')
-                setErrors({})
-                setToast('')
-              }}
-            >
+            {/* Real pages now: /login and /register. The location state (where the user was
+                going) is passed along so they still end up there after signing in. */}
+            <Link to={mode === 'login' ? '/register' : '/login'} state={location.state} replace>
               {mode === 'login' ? 'Create account' : 'Sign in'}
-            </button>
+            </Link>
           </p>
         </form>
       </section>
@@ -707,10 +714,48 @@ function TicketDetail({ user }) {
   )
 }
 
+// Where each role starts after signing in.
+function homePath() {
+  return '/tickets'
+}
+
+// Guard for pages that need a signed-in user. If nobody is signed in, go to /login and
+// remember the page they asked for (in `state.from`) so login can send them back there.
+function RequireAuth({ user, children }) {
+  const location = useLocation()
+  if (!user) return <Navigate to="/login" replace state={{ from: location }} />
+  return children
+}
+
+// Guard for /login and /register: a signed-in user has no business there, so send them on.
+function GuestOnly({ user, children }) {
+  const location = useLocation()
+  if (user) return <Navigate to={location.state?.from ?? homePath(user)} replace />
+  return children
+}
+
+function NotFound() {
+  return (
+    <main className="not-found">
+      <div className="data-state">
+        <span className="empty-icon">
+          <Icon name="ticket" size={28} />
+        </span>
+        <h3>Page not found</h3>
+        <p>The page you are looking for does not exist.</p>
+        <Link className="primary" to="/">
+          Go to my tickets
+        </Link>
+      </div>
+    </main>
+  )
+}
+
 function App() {
+  const navigate = useNavigate()
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [authMode, setAuthMode] = useState('login')
+  const [notice, setNotice] = useState('')
 
   // On first load, ask the server who is signed in (the session cookie is sent automatically).
   useEffect(() => {
@@ -720,10 +765,29 @@ function App() {
       .finally(() => setLoading(false))
   }, [])
 
+  // If any request finds the session gone, sign out locally; RequireAuth then shows /login.
+  useEffect(() => {
+    handleUnauthorized = () => {
+      setNotice('Your session has expired. Please sign in again.')
+      setUser(null)
+    }
+    return () => {
+      handleUnauthorized = () => {}
+    }
+  }, [])
+
+  function signIn(signedInUser) {
+    setNotice('')
+    setUser(signedInUser) // GuestOnly then redirects away from /login
+  }
+
   async function logout() {
     try {
       await api('/api/auth/logout', { method: 'POST', body: '{}' })
-    } catch {}
+    } catch {
+      // Already signed out on the server; nothing else to do.
+    }
+    navigate('/login', { replace: true })
     setUser(null)
   }
 
@@ -733,19 +797,45 @@ function App() {
         <div className="spinner" />
       </div>
     )
-  if (!user) return <AuthScreen mode={authMode} setMode={setAuthMode} onAuth={setUser} />
 
   // The route table: which component to show for which URL.
   return (
-    <AppShell user={user} onLogout={logout}>
-      <Routes>
-        <Route path="/" element={<Navigate to="/tickets" replace />} />
+    <Routes>
+      <Route path="/" element={<Navigate to={user ? homePath(user) : '/login'} replace />} />
+
+      <Route
+        path="/login"
+        element={
+          <GuestOnly user={user}>
+            <AuthScreen mode="login" notice={notice} onAuth={signIn} />
+          </GuestOnly>
+        }
+      />
+      <Route
+        path="/register"
+        element={
+          <GuestOnly user={user}>
+            <AuthScreen mode="register" onAuth={signIn} />
+          </GuestOnly>
+        }
+      />
+
+      {/* Layout route: every page inside gets the sidebar. <Outlet /> marks where the page goes. */}
+      <Route
+        element={
+          <RequireAuth user={user}>
+            <AppShell user={user} onLogout={logout}>
+              <Outlet />
+            </AppShell>
+          </RequireAuth>
+        }
+      >
         <Route path="/tickets" element={<Dashboard user={user} />} />
         <Route path="/tickets/:id" element={<TicketDetail user={user} />} />
-        {/* Temporary: unknown URLs go to the list. Step 2.3 adds a real Not found page. */}
-        <Route path="*" element={<Navigate to="/tickets" replace />} />
-      </Routes>
-    </AppShell>
+      </Route>
+
+      <Route path="*" element={<NotFound />} />
+    </Routes>
   )
 }
 

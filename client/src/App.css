@@ -843,3 +843,14 @@ a.back-button,
 a.secondary {
   text-decoration: none;
 }
+
+a.primary {
+  text-decoration: none;
+}
+
+.not-found {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #f7f8fb;
+}
