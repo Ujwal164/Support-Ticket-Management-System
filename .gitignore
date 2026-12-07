@@ -3,6 +3,7 @@ node_modules/
 
 # Personal learning notes (kept locally only)
 notes/
+docs/
 
 # Environment variables
 .env
