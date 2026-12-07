@@ -20,3 +20,13 @@ CREATE TABLE IF NOT EXISTS tickets (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+
+-- Sign-in sessions (used by connect-pg-simple). Kept in the database so a server
+-- restart or redeploy does not sign everyone out.
+CREATE TABLE IF NOT EXISTS "session" (
+  "sid" VARCHAR NOT NULL COLLATE "default" PRIMARY KEY,
+  "sess" JSON NOT NULL,
+  "expire" TIMESTAMP(6) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS "IDX_session_expire" ON "session" ("expire");
