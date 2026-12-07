@@ -835,3 +835,11 @@ td > span:not(.badge) {
     font-size: 26px;
   }
 }
+
+/* Router links styled like the buttons they replaced */
+a.brand,
+a.nav-item,
+a.back-button,
+a.secondary {
+  text-decoration: none;
+}
