@@ -378,6 +378,19 @@ button:disabled {
   color: #fff;
 }
 
+.sidebar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Phone-only pieces, hidden on larger screens. */
+.mobile-bar,
+.drawer-close,
+.drawer-backdrop {
+  display: none;
+}
+
 .brand {
   height: 46px;
   display: flex;
@@ -540,8 +553,13 @@ button:disabled {
   font-size: 14px;
 }
 
+.filters {
+  flex-wrap: wrap;
+}
+
 .search-box {
-  width: min(340px, 100%);
+  flex: 1 1 220px;
+  max-width: 340px;
   height: 40px;
   display: flex;
   align-items: center;
@@ -1043,6 +1061,22 @@ td:last-child {
 
 /* ---------- Small screens ---------- */
 
+/* ---------- Tablets ---------- */
+
+@media (max-width: 1024px) {
+  .ticket-detail {
+    grid-template-columns: 1fr;
+  }
+
+  /* Created date is the least important column when space runs out. */
+  table th:nth-child(4),
+  table td:nth-child(4) {
+    display: none;
+  }
+}
+
+/* ---------- Phones ---------- */
+
 @media (max-width: 768px) {
   .auth-page {
     grid-template-columns: 1fr;
@@ -1070,88 +1104,137 @@ td:last-child {
     font-size: 15px;
   }
 
-  /* The sidebar becomes a bottom bar: brand, page link, sign out. */
+  /* Top bar (menu, title, sign out) above the page; the page fills the rest of the screen. */
   .app-shell {
-    height: auto;
-    min-height: 100vh;
+    height: 100vh;
+    height: 100dvh;
     grid-template-columns: 1fr;
+    grid-template-rows: 56px minmax(0, 1fr);
   }
 
+  .mobile-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 6px;
+    background: var(--navy);
+    color: #fff;
+  }
+
+  .mobile-bar .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .mobile-brand {
+    height: 44px;
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    color: #fff;
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  /* Finger-sized buttons (44 px) on touch screens. */
+  .primary,
+  .secondary,
+  .danger-button,
+  .danger-solid {
+    height: 44px;
+  }
+
+  /* The sidebar becomes a drawer that slides in from the left. While closed it is
+     also hidden from the keyboard (visibility), not just moved off screen. */
   .sidebar {
     position: fixed;
-    z-index: 10;
-    inset: auto 0 0 0;
-    height: 64px;
+    z-index: 40;
+    inset: 0 auto 0 0;
+    width: min(280px, 84vw);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition:
+      transform 200ms var(--ease-out),
+      visibility 0s 200ms;
+  }
+
+  .sidebar.open {
+    transform: none;
+    visibility: visible;
+    transition: transform 220ms var(--ease-out);
+  }
+
+  .drawer-close {
     display: grid;
-    grid-template-columns: 48px 1fr 48px;
-    align-items: center;
-    padding: 8px 12px;
+    width: 44px;
+    height: 44px;
+    color: #c3cbdb;
   }
 
-  .sidebar .brand {
-    font-size: 0;
+  .drawer-backdrop {
+    display: block;
+    position: fixed;
+    z-index: 35;
+    inset: 0;
+    background: rgba(18, 27, 47, 0.45);
+    animation: fade-in 160ms ease-out;
   }
 
-  .sidebar nav {
-    margin: 0;
-    justify-self: center;
+  .nav-item {
+    height: 46px;
   }
 
-  .sidebar-user {
-    margin: 0;
-    display: flex;
-    justify-content: flex-end;
-    padding: 0;
-    border: 0;
-  }
-
-  .sidebar-user .avatar,
-  .sidebar-user div:not(.avatar) {
-    display: none;
-  }
-
-  /* No nested scrolling on phones: the whole page scrolls. */
   .main-area {
-    overflow: visible;
-    padding: 24px 16px 88px;
+    padding: 16px 14px;
   }
 
+  /* Same as desktop: title, counts and filters stay put, only the ticket list scrolls.
+     On very short screens (landscape) the page scrolls instead. */
   .list-page {
-    height: auto;
-    min-height: 0;
+    min-height: 460px;
   }
 
   .topbar h1 {
-    font-size: 24px;
+    font-size: 22px;
+  }
+
+  .topbar .primary {
+    padding: 0 14px;
   }
 
   .status-summary {
     grid-template-columns: repeat(2, 1fr);
     gap: 8px;
+    margin: 14px 0;
+  }
+
+  .status-summary div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 9px 12px;
   }
 
   .status-summary strong {
-    font-size: 20px;
+    margin: 0;
+    font-size: 18px;
   }
 
   .filters {
-    flex-wrap: wrap;
+    padding: 10px;
+    gap: 8px;
   }
 
   .search-box {
-    width: 100%;
+    flex-basis: 100%;
+    max-width: none;
+    height: 44px;
   }
 
   .filters select {
     flex: 1;
     min-width: 0;
-  }
-
-  table th:nth-child(3),
-  table td:nth-child(3),
-  table th:nth-child(4),
-  table td:nth-child(4) {
-    display: none;
+    height: 44px;
   }
 
   table th:last-child,
@@ -1161,15 +1244,23 @@ td:last-child {
 
   th,
   td {
-    padding: 12px;
+    padding: 11px 12px;
   }
 
   td strong {
-    max-width: 160px;
+    max-width: 52vw;
   }
 
-  .ticket-detail {
-    grid-template-columns: 1fr;
+  .status-select {
+    height: 36px;
+  }
+
+  .pagination {
+    padding: 8px 10px;
+  }
+
+  .pagination .secondary {
+    height: 44px;
   }
 
   .detail-main {
@@ -1177,17 +1268,49 @@ td:last-child {
   }
 
   .detail-main h1 {
-    font-size: 24px;
+    font-size: 22px;
+  }
+
+  .modal-backdrop {
+    padding: 12px;
+  }
+
+  .modal header {
+    padding: 16px 12px 0 18px;
+  }
+
+  .modal-body {
+    padding: 12px 18px 18px;
+  }
+
+  .modal .icon-button {
+    width: 44px;
+    height: 44px;
   }
 
   .toast-region {
-    bottom: 76px;
+    bottom: 16px;
     width: calc(100% - 24px);
     align-items: stretch;
   }
 
   .toast {
     max-width: none;
+  }
+}
+
+/* Landscape phones and portrait tablets: the four counts fit in one row. */
+@media (min-width: 561px) and (max-width: 768px) {
+  .status-summary {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* Narrow phones: only the ticket and its status. */
+@media (max-width: 560px) {
+  table th:nth-child(3),
+  table td:nth-child(3) {
+    display: none;
   }
 }
 
