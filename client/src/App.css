@@ -160,8 +160,8 @@ button {
   box-shadow: 0 0 0 3px rgba(47, 105, 232, 0.1);
 }
 
-.field input[aria-invalid=true],
-.field textarea[aria-invalid=true] {
+.field input[aria-invalid='true'],
+.field textarea[aria-invalid='true'] {
   border-color: #d66a76;
 }
 
