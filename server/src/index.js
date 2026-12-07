@@ -162,6 +162,26 @@ app.post('/api/tickets', requireAuth, async (req, res, next) => {
   } catch (error) { next(error) }
 })
 
+// Counts per status for the dashboard cards, with the same visibility rule as the list:
+// an admin counts every ticket, a user only their own. Declared before /:id so
+// "stats" is not read as a ticket ID.
+app.get('/api/tickets/stats', requireAuth, async (req, res, next) => {
+  try {
+    const isAdmin = req.session.role === 'admin'
+    const result = await pool.query(
+      `SELECT status, count(*)::int AS count FROM tickets
+       ${isAdmin ? '' : 'WHERE created_by = $1'}
+       GROUP BY status`,
+      isAdmin ? [] : [req.session.userId],
+    )
+    // Statuses with no tickets are missing from GROUP BY, so start every count at 0.
+    const stats = Object.fromEntries(STATUSES.map((status) => [status, 0]))
+    for (const row of result.rows) stats[row.status] = row.count
+    stats.total = result.rows.reduce((sum, row) => sum + row.count, 0)
+    res.json({ stats })
+  } catch (error) { next(error) }
+})
+
 app.get('/api/tickets/:id', requireAuth, async (req, res, next) => {
   try {
     const id = parseTicketId(req.params.id)
