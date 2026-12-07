@@ -3,6 +3,8 @@
 A web app where users raise support tickets and an administrator manages them.
 Built as a full-stack practical assignment: a React front end, an Express REST API and a PostgreSQL database.
 
+**Live demo: [support-desk-91cv.onrender.com](https://support-desk-91cv.onrender.com)** (sign in with a [demo account](#demo-accounts)). It runs on a free plan, so the first visit after a quiet spell can take up to a minute.
+
 ![Admin dashboard](screenshots/admin-dashboard.png)
 
 ## Features
