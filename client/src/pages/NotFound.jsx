@@ -11,7 +11,7 @@ export function NotFound() {
         <h3>Page not found</h3>
         <p>The page you are looking for does not exist.</p>
         <Link className="primary" to="/">
-          Go to my tickets
+          Go to home page
         </Link>
       </div>
     </main>

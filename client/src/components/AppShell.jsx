@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet } from 'react-router'
-import { useAuth } from '../context/auth-context'
+import { homePath, useAuth } from '../context/auth-context'
 import { Icon } from './Icon'
 
 // Layout for every signed-in page: sidebar on the left, the matched page in <Outlet />.
@@ -8,7 +8,7 @@ export function AppShell() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <Link className="brand" to="/tickets">
+        <Link className="brand" to={homePath(user)}>
           <span className="brand-mark small">
             <Icon name="ticket" size={20} />
           </span>
@@ -17,10 +17,10 @@ export function AppShell() {
         <nav>
           <NavLink
             className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
-            to="/tickets"
+            to={homePath(user)}
           >
             <Icon name="inbox" />
-            <span>Tickets</span>
+            <span>{user.role === 'admin' ? 'All tickets' : 'My tickets'}</span>
           </NavLink>
         </nav>
         <div className="sidebar-user">

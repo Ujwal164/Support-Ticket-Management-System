@@ -1,35 +1,29 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { api } from '../api'
 import { TicketModal } from '../components/TicketModal'
 import { priorityLabels, statusLabels } from '../constants'
-import { useAuth } from '../context/auth-context'
+import { homePath, useAuth } from '../context/auth-context'
+import { useApi } from '../hooks/useApi'
 
 export function TicketDetail() {
   const { user } = useAuth()
   const { id } = useParams()
   const navigate = useNavigate()
-  const [ticket, setTicket] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const location = useLocation()
+  const { data, loading, error, setData } = useApi(`/api/tickets/${id}`)
+  const ticket = data?.ticket
   const [toast, setToast] = useState('')
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
 
-  async function load() {
-    setLoading(true)
-    setError('')
-    try {
-      setTicket((await api(`/api/tickets/${id}`)).ticket)
-    } catch (requestError) {
-      setError(requestError.message)
-    } finally {
-      setLoading(false)
-    }
+  // Back returns to the list the user came from (with its filters and page), if any.
+  const backTo = location.state?.from ?? homePath(user)
+
+  // PATCH responses have no creator_name, so merge them into the loaded ticket.
+  function mergeTicket(saved) {
+    setData((current) => ({ ticket: { ...current.ticket, ...saved } }))
   }
-  useEffect(() => {
-    load()
-  }, [id])
 
   async function updateStatus(status) {
     setBusy(true)
@@ -39,8 +33,7 @@ export function TicketDetail() {
         method: 'PATCH',
         body: JSON.stringify({ status }),
       })
-      // Merge: the PATCH response has no creator_name, so keep the one we already have.
-      setTicket((current) => ({ ...current, ...body.ticket }))
+      mergeTicket(body.ticket)
       setToast('Ticket status updated')
     } catch (requestError) {
       setToast(requestError.message)
@@ -54,7 +47,7 @@ export function TicketDetail() {
     setBusy(true)
     try {
       await api(`/api/tickets/${id}`, { method: 'DELETE' })
-      navigate('/tickets')
+      navigate(backTo)
     } catch (requestError) {
       setToast(requestError.message)
       setBusy(false)
@@ -64,7 +57,7 @@ export function TicketDetail() {
   return (
     <>
       <header className="detail-topbar">
-        <Link className="back-button" to="/tickets">
+        <Link className="back-button" to={backTo}>
           ← Back to tickets
         </Link>
       </header>
@@ -77,7 +70,7 @@ export function TicketDetail() {
         <div className="data-state">
           <h3>Ticket unavailable</h3>
           <p>{error}</p>
-          <Link className="secondary" to="/tickets">
+          <Link className="secondary" to={backTo}>
             Return to tickets
           </Link>
         </div>
@@ -152,7 +145,7 @@ export function TicketDetail() {
           ticket={ticket}
           onClose={() => setEditing(false)}
           onSaved={(saved) => {
-            setTicket((current) => ({ ...current, ...saved }))
+            mergeTicket(saved)
             setEditing(false)
             setToast('Ticket updated')
           }}

@@ -1,7 +1,8 @@
 import { Route, Routes } from 'react-router'
 import { AppShell } from './components/AppShell'
-import { GuestOnly, HomeRedirect, RequireAuth } from './components/RouteGuards'
+import { GuestOnly, HomeRedirect, RequireAuth, RequireRole } from './components/RouteGuards'
 import { useAuth } from './context/auth-context'
+import { AdminDashboard } from './pages/AdminDashboard'
 import { AuthPage } from './pages/AuthPage'
 import { NotFound } from './pages/NotFound'
 import { TicketDetail } from './pages/TicketDetail'
@@ -47,8 +48,24 @@ export default function App() {
           </RequireAuth>
         }
       >
-        <Route path="/tickets" element={<TicketList />} />
+        <Route
+          path="/tickets"
+          element={
+            <RequireRole role="user">
+              <TicketList />
+            </RequireRole>
+          }
+        />
+        {/* Shared: the owner edits or deletes; an admin changes the status. */}
         <Route path="/tickets/:id" element={<TicketDetail />} />
+        <Route
+          path="/admin"
+          element={
+            <RequireRole role="admin">
+              <AdminDashboard />
+            </RequireRole>
+          }
+        />
       </Route>
 
       <Route path="*" element={<NotFound />} />

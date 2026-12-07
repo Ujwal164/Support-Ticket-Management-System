@@ -8,3 +8,8 @@ export function useAuth() {
   if (!context) throw new Error('useAuth must be used inside <AuthProvider>')
   return context
 }
+
+// Where each role starts: admins on the dashboard, users on their own tickets.
+export function homePath(user) {
+  return user?.role === 'admin' ? '/admin' : '/tickets'
+}
