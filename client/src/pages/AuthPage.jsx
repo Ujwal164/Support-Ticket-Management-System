@@ -29,7 +29,7 @@ export function AuthPage({ mode }) {
             })
       signIn(body.user)
     } catch (error) {
-      setErrors(error.fields)
+      setErrors(error.fields || {})
       setToast(error.message)
     } finally {
       setBusy(false)

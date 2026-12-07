@@ -26,7 +26,7 @@ export function TicketModal({ ticket, onClose, onSaved }) {
         : await api('/api/tickets', { method: 'POST', body: JSON.stringify(values) })
       onSaved(body.ticket)
     } catch (error) {
-      setErrors(error.fields)
+      setErrors(error.fields || {})
       setToast(error.message)
     } finally {
       setBusy(false)
