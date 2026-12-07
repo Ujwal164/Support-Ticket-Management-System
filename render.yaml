@@ -1,0 +1,27 @@
+# Render blueprint: one web service runs the API and serves the built React app.
+# The database is hosted on Neon (free PostgreSQL); paste its URL as DATABASE_URL.
+services:
+  - type: web
+    name: support-desk
+    runtime: node
+    plan: free
+    # The client build needs Vite (a dev dependency), so --include=dev there.
+    # db:setup creates the tables and demo accounts; both steps are safe to repeat.
+    buildCommand: >-
+      cd client && npm ci --include=dev && npm run build &&
+      cd ../server && npm ci --omit=dev && npm run db:setup
+    startCommand: cd server && npm run start:prod
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: PGSSL
+        value: require
+      - key: DATABASE_URL
+        sync: false
+      - key: SEED_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true

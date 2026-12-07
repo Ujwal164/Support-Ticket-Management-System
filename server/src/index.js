@@ -1,4 +1,6 @@
 import crypto from 'node:crypto'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import express from 'express'
 import session from 'express-session'
 import connectPgSimple from 'connect-pg-simple'
@@ -289,6 +291,15 @@ app.delete('/api/tickets/:id', requireAuth, async (req, res, next) => {
 app.use('/api', (req, res) => {
   res.status(404).json({ error: { message: 'Not found' } })
 })
+
+// In production the API also serves the built React app (client/dist), so the site and
+// the API share one address and the session cookie stays first-party.
+if (process.env.NODE_ENV === 'production') {
+  const clientDist = fileURLToPath(new URL('../../client/dist', import.meta.url))
+  app.use(express.static(clientDist))
+  // Any other GET is a page such as /tickets/5: send index.html and let React Router show it.
+  app.get('/{*page}', (req, res) => res.sendFile(path.join(clientDist, 'index.html')))
+}
 
 app.use((error, req, res, _next) => {
   if (error?.code === '23505') return res.status(409).json({ error: { message: 'Email already exists', fields: { email: 'This email is already registered' } } })

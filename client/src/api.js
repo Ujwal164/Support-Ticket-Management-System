@@ -1,4 +1,6 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001'
+// In development the API runs on its own port. In production Express serves this app
+// itself, so requests go to the same address (empty prefix). VITE_API_URL overrides both.
+const API_URL = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? 'http://localhost:3001' : '')
 
 let onUnauthorized = () => {}
 
