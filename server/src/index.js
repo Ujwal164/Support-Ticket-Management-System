@@ -34,12 +34,22 @@ const authLimiter = rateLimit({
   // Same JSON shape as every other error, so the client can show the message.
   message: { error: { message: 'Too many attempts. Please try again in 15 minutes.' } },
 })
+// bcrypt only uses the first 72 bytes of a password. Characters outside English take
+// 2-4 bytes each, so the limit is checked in bytes; otherwise two different long
+// passwords could hash the same.
+const MAX_PASSWORD_BYTES = 72
+const passwordSchema = z.string().min(8).refine((value) => Buffer.byteLength(value, 'utf8') <= MAX_PASSWORD_BYTES, {
+  message: 'Password is too long (72 bytes at most; some characters count as 2 to 4)',
+})
 const registerSchema = z.object({
   name: z.string().trim().min(2).max(80),
   email: z.email().max(254).transform((value) => value.toLowerCase()),
-  password: z.string().min(8).max(72),
+  password: passwordSchema,
 })
-const loginSchema = z.object({ email: z.email().transform((value) => value.toLowerCase()), password: z.string().min(1).max(72) })
+const loginSchema = z.object({
+  email: z.email().transform((value) => value.toLowerCase()),
+  password: z.string().min(1).refine((value) => Buffer.byteLength(value, 'utf8') <= MAX_PASSWORD_BYTES),
+})
 const ticketSchema = z.object({
   title: z.string().trim().min(3).max(150),
   description: z.string().trim().min(10).max(5000),
