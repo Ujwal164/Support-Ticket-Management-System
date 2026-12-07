@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link, NavLink, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router'
 import './App.css'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001'
@@ -106,14 +107,15 @@ function AppShell({ user, onLogout, children }) {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <button className="brand" onClick={() => { window.location.hash = '/tickets' }}>
+        <Link className="brand" to="/tickets">
           <span className="brand-mark small"><Icon name="ticket" size={20} /></span>
           <span>Support desk</span>
-        </button>
+        </Link>
         <nav>
-          <button className="nav-item active" onClick={() => { window.location.hash = '/tickets' }}>
+          {/* NavLink adds the "active" class by itself when the URL matches. */}
+          <NavLink className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`} to="/tickets">
             <Icon name="inbox" /><span>Tickets</span>
-          </button>
+          </NavLink>
         </nav>
         <div className="sidebar-user">
           <div className="avatar">{user.name?.charAt(0).toUpperCase()}</div>
@@ -169,22 +171,28 @@ function TicketModal({ ticket, onClose, onSaved }) {
 }
 
 function Dashboard({ user }) {
+  const navigate = useNavigate()
+  // Filters live in the URL (?status=open&search=printer), so refresh and Back keep them.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const status = searchParams.get('status') || ''
+  const priority = searchParams.get('priority') || ''
+  const search = searchParams.get('search') || ''
+
   const [tickets, setTickets] = useState([])
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0 })
-  const [status, setStatus] = useState(new URLSearchParams(window.location.hash.split('?')[1]).get('status') || '')
-  const [priority, setPriority] = useState(new URLSearchParams(window.location.hash.split('?')[1]).get('priority') || '')
-  const [search, setSearch] = useState(new URLSearchParams(window.location.hash.split('?')[1]).get('search') || '')
   const [searchDraft, setSearchDraft] = useState(search)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [modal, setModal] = useState(false)
 
-  function updateUrl(nextStatus = status, nextPriority = priority, nextSearch = search) {
-    const params = new URLSearchParams()
-    if (nextStatus) params.set('status', nextStatus)
-    if (nextPriority) params.set('priority', nextPriority)
-    if (nextSearch) params.set('search', nextSearch)
-    window.location.hash = `/tickets${params.size ? `?${params}` : ''}`
+  // Set or remove one filter in the URL; keeps the others as they are.
+  function setFilter(key, value) {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      if (value) next.set(key, value)
+      else next.delete(key)
+      return next
+    }, { replace: true })
   }
 
   async function load() {
@@ -205,7 +213,7 @@ function Dashboard({ user }) {
   useEffect(() => { load() }, [status, priority, search])
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (searchDraft !== search) { setSearch(searchDraft); updateUrl(status, priority, searchDraft) }
+      if (searchDraft !== search) setFilter('search', searchDraft)
     }, 300)
     return () => clearTimeout(timer)
   }, [searchDraft])
@@ -226,11 +234,11 @@ function Dashboard({ user }) {
       <section className="ticket-panel">
         <div className="filters">
           <label className="search-box"><Icon name="search" /><input value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} placeholder="Search tickets..." /></label>
-          <select value={status} onChange={(e) => { setStatus(e.target.value); updateUrl(e.target.value, priority, search) }} aria-label="Filter by status">
+          <select value={status} onChange={(e) => setFilter('status', e.target.value)} aria-label="Filter by status">
             <option value="">All statuses</option>
             {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
-          <select value={priority} onChange={(e) => { setPriority(e.target.value); updateUrl(status, e.target.value, search) }} aria-label="Filter by priority">
+          <select value={priority} onChange={(e) => setFilter('priority', e.target.value)} aria-label="Filter by priority">
             <option value="">All priorities</option>
             {Object.entries(priorityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
@@ -246,7 +254,7 @@ function Dashboard({ user }) {
             <table>
               <thead><tr><th>Ticket</th><th>Status</th><th>Priority</th><th>Created</th><th /></tr></thead>
               <tbody>{tickets.map((ticket) => (
-                <tr key={ticket.id} onClick={() => { window.location.hash = `/tickets/${ticket.id}` }}>
+                <tr key={ticket.id} onClick={() => navigate(`/tickets/${ticket.id}`)}>
                   <td><strong>#{ticket.id} {ticket.title}</strong><span>{ticket.creator_name}</span></td>
                   <td><span className={`badge status-${ticket.status}`}>{statusLabels[ticket.status]}</span></td>
                   <td><span className={`badge priority-${ticket.priority}`}>{priorityLabels[ticket.priority]}</span></td>
@@ -258,12 +266,14 @@ function Dashboard({ user }) {
           </div>
         )}
       </section>
-      {modal && <TicketModal onClose={() => setModal(false)} onSaved={(ticket) => { setModal(false); window.location.hash = `/tickets/${ticket.id}` }} />}
+      {modal && <TicketModal onClose={() => setModal(false)} onSaved={(ticket) => { setModal(false); navigate(`/tickets/${ticket.id}`) }} />}
     </>
   )
 }
 
-function TicketDetail({ id, user }) {
+function TicketDetail({ user }) {
+  const { id } = useParams() // from the route /tickets/:id
+  const navigate = useNavigate()
   const [ticket, setTicket] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -293,15 +303,15 @@ function TicketDetail({ id, user }) {
   async function removeTicket() {
     if (!window.confirm('Delete this ticket?')) return
     setBusy(true)
-    try { await api(`/api/tickets/${id}`, { method: 'DELETE' }); window.location.hash = '/tickets' }
+    try { await api(`/api/tickets/${id}`, { method: 'DELETE' }); navigate('/tickets') }
     catch (requestError) { setToast(requestError.message); setBusy(false) }
   }
 
   return (
     <>
-      <header className="detail-topbar"><button className="back-button" onClick={() => { window.location.hash = '/tickets' }}>← Back to tickets</button></header>
+      <header className="detail-topbar"><Link className="back-button" to="/tickets">← Back to tickets</Link></header>
       {loading ? <div className="data-state"><div className="spinner" /><p>Loading ticket...</p></div>
-        : error ? <div className="data-state"><h3>Ticket unavailable</h3><p>{error}</p><button className="secondary" onClick={() => { window.location.hash = '/tickets' }}>Return to tickets</button></div>
+        : error ? <div className="data-state"><h3>Ticket unavailable</h3><p>{error}</p><Link className="secondary" to="/tickets">Return to tickets</Link></div>
         : <article className="ticket-detail">
           {toast && <div className="toast" role="status">{toast}</div>}
           <div className="detail-main">
@@ -343,13 +353,10 @@ function App() {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
   const [authMode, setAuthMode] = useState('login')
-  const [route, setRoute] = useState(window.location.hash || '#/tickets')
 
+  // On first load, ask the server who is signed in (the session cookie is sent automatically).
   useEffect(() => {
-    const updateRoute = () => setRoute(window.location.hash || '#/tickets')
-    window.addEventListener('hashchange', updateRoute)
     api('/api/me').then((body) => setUser(body.user)).catch(() => setUser(null)).finally(() => setLoading(false))
-    return () => window.removeEventListener('hashchange', updateRoute)
   }, [])
 
   async function logout() {
@@ -360,11 +367,16 @@ function App() {
   if (loading) return <div className="page-loader"><div className="spinner" /></div>
   if (!user) return <AuthScreen mode={authMode} setMode={setAuthMode} onAuth={setUser} />
 
-  const path = route.replace(/^#/, '')
-  const detail = path.match(/^\/tickets\/(\d+)/)
+  // The route table: which component to show for which URL.
   return (
     <AppShell user={user} onLogout={logout}>
-      {detail ? <TicketDetail id={detail[1]} user={user} /> : <Dashboard user={user} />}
+      <Routes>
+        <Route path="/" element={<Navigate to="/tickets" replace />} />
+        <Route path="/tickets" element={<Dashboard user={user} />} />
+        <Route path="/tickets/:id" element={<TicketDetail user={user} />} />
+        {/* Temporary: unknown URLs go to the list. Step 2.3 adds a real Not found page. */}
+        <Route path="*" element={<Navigate to="/tickets" replace />} />
+      </Routes>
     </AppShell>
   )
 }
