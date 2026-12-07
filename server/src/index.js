@@ -267,6 +267,8 @@ app.delete('/api/tickets/:id', requireAuth, async (req, res, next) => {
   try {
     const id = parseTicketId(req.params.id)
     if (!id) return res.status(400).json({ error: { message: 'Invalid ticket ID' } })
+    // Admins see every ticket, so a 404 would be misleading: they are simply not allowed to delete.
+    if (req.session.role === 'admin') return res.status(403).json({ error: { message: 'Admins can change the status but cannot delete tickets' } })
 
     // Owner, id and "still open" are checked inside the DELETE itself,
     // so an admin changing the status at the same moment cannot slip past the check.
