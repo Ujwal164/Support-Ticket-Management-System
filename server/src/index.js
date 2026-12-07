@@ -11,7 +11,9 @@ import { pool } from './db.js'
 const app = express()
 const port = Number(process.env.PORT || 3001)
 
-app.set('trust proxy', 1)
+// Behind a hosting proxy (e.g. Render) the real client IP is in X-Forwarded-For.
+// Only trust that header in production; locally any client could fake it to dodge the rate limit.
+if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1)
 app.use(helmet())
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173', credentials: true }))
 app.use(express.json({ limit: '16kb' }))
@@ -25,7 +27,13 @@ app.use(session({
 
 const STATUSES = ['open', 'in_progress', 'resolved']
 
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-7' })
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: 'draft-7',
+  // Same JSON shape as every other error, so the client can show the message.
+  message: { error: { message: 'Too many attempts. Please try again in 15 minutes.' } },
+})
 const registerSchema = z.object({
   name: z.string().trim().min(2).max(80),
   email: z.email().max(254).transform((value) => value.toLowerCase()),
@@ -42,12 +50,21 @@ const ticketUpdateSchema = z.object({
   description: z.string().trim().min(10).max(5000).optional(),
   priority: z.enum(['low', 'medium', 'high']).optional(),
   status: z.enum(STATUSES).optional(),
-}).refine((value) => Object.keys(value).length > 0)
+}).refine((value) => Object.keys(value).length > 0, { message: 'Change at least one field' })
 
 function requireAuth(req, res, next) {
   if (!req.session.userId) return res.status(401).json({ error: { message: 'Please sign in' } })
   next()
 }
+// Ticket IDs are Postgres INTEGERs: only plain digits from 1 to 2147483647 are valid.
+// Anything else ("abc", "1.5", "1e3", "-1", "99999999999") returns null instead of reaching the database.
+const MAX_INT = 2147483647
+function parseTicketId(value) {
+  if (!/^\d+$/.test(value)) return null
+  const id = Number(value)
+  return id >= 1 && id <= MAX_INT ? id : null
+}
+
 function publicUser(row) {
   return { id: row.id, name: row.name, email: row.email, role: row.role }
 }
@@ -147,8 +164,8 @@ app.post('/api/tickets', requireAuth, async (req, res, next) => {
 
 app.get('/api/tickets/:id', requireAuth, async (req, res, next) => {
   try {
-    const id = Number(req.params.id)
-    if (!Number.isInteger(id)) return res.status(400).json({ error: { message: 'Invalid ticket ID' } })
+    const id = parseTicketId(req.params.id)
+    if (!id) return res.status(400).json({ error: { message: 'Invalid ticket ID' } })
     const result = await pool.query(
       `SELECT t.*, u.name AS creator_name FROM tickets t
        JOIN users u ON u.id = t.created_by WHERE t.id = $1`,
@@ -165,8 +182,8 @@ app.get('/api/tickets/:id', requireAuth, async (req, res, next) => {
 
 app.patch('/api/tickets/:id', requireAuth, async (req, res, next) => {
   try {
-    const id = Number(req.params.id)
-    if (!Number.isInteger(id)) return res.status(400).json({ error: { message: 'Invalid ticket ID' } })
+    const id = parseTicketId(req.params.id)
+    if (!id) return res.status(400).json({ error: { message: 'Invalid ticket ID' } })
     const data = ticketUpdateSchema.parse(req.body)
     const contentKeys = ['title', 'description', 'priority'].filter((key) => data[key] !== undefined)
 
@@ -209,8 +226,8 @@ app.patch('/api/tickets/:id', requireAuth, async (req, res, next) => {
 
 app.delete('/api/tickets/:id', requireAuth, async (req, res, next) => {
   try {
-    const id = Number(req.params.id)
-    if (!Number.isInteger(id)) return res.status(400).json({ error: { message: 'Invalid ticket ID' } })
+    const id = parseTicketId(req.params.id)
+    if (!id) return res.status(400).json({ error: { message: 'Invalid ticket ID' } })
 
     // Owner, id and "still open" are checked inside the DELETE itself,
     // so an admin changing the status at the same moment cannot slip past the check.
@@ -227,12 +244,20 @@ app.delete('/api/tickets/:id', requireAuth, async (req, res, next) => {
   } catch (error) { next(error) }
 })
 
+// Any /api path that no route above matched: JSON 404 instead of Express's HTML page.
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: { message: 'Not found' } })
+})
+
 app.use((error, req, res, _next) => {
   if (error?.code === '23505') return res.status(409).json({ error: { message: 'Email already exists', fields: { email: 'This email is already registered' } } })
   if (error instanceof z.ZodError) {
     const fields = Object.fromEntries(error.issues.map((issue) => [issue.path.join('.') || 'form', issue.message]))
     return res.status(400).json({ error: { message: 'Please check the highlighted fields', fields } })
   }
+  // Errors from express.json() while reading the body: the client sent something wrong, not a server fault.
+  if (error?.type === 'entity.parse.failed') return res.status(400).json({ error: { message: 'Request body is not valid JSON' } })
+  if (error?.type === 'entity.too.large') return res.status(413).json({ error: { message: 'Request body is too large' } })
   console.error(error)
   res.status(500).json({ error: { message: 'Unexpected server error' } })
 })
