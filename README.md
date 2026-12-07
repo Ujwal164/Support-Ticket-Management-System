@@ -110,8 +110,8 @@ Route guards send signed-out visitors to `/login` (and back to the page they wan
 ### 1. Clone and install
 
 ```bash
-git clone https://github.com/Ujwal164/TMS-.git
-cd TMS-
+git clone https://github.com/Ujwal164/Support-Ticket-Management-System.git
+cd Support-Ticket-Management-System
 
 cd server
 npm install
