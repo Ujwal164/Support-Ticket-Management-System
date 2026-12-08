@@ -48,6 +48,24 @@ Built as a full-stack practical assignment: a React front end, an Express REST A
 | ------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | <img src="screenshots/mobile-tickets.png" width="300" alt="Phone view" /> | <img src="screenshots/mobile-menu.png" width="300" alt="Phone menu" /> |
 
+## Diagrams
+
+### Use case
+
+![Use case diagram](diagrams/1-use-case.png)
+
+### App flow
+
+![App flow: screens and navigation](diagrams/7-app-flow.png)
+
+### System architecture
+
+![System architecture](diagrams/5-system-architecture.png)
+
+### DFD level 1
+
+![DFD level 1](<screenshots/DFD level1.jpeg>)
+
 ## Tech stack
 
 | Layer      | Choice                                 | Why                                                               |
